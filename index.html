@@ -57,7 +57,7 @@ input[type=checkbox]{width:auto;margin-right:8px}.row label{flex:1}
  <label>Farbreihenfolge (falls Farben vertauscht sind)<select id="order"><option>rgb</option><option>rbg</option><option selected>grb</option><option>gbr</option><option>brg</option><option>bgr</option></select></label>
 </details>
 <div class="row"><button data-c="save">Speichern</button><button data-c="status">Status</button></div>
-<div id="log">Erstes Verbinden: Taster an der Kette kurz drücken.</div>
+<div id="log">Neues Geraet: BOOT an der Kette kurz drücken.</div>
 <script>
 "use strict";
 const SVC="6e400001-b5a3-f393-e0a9-e50e24dcca9e", RX="6e400002-b5a3-f393-e0a9-e50e24dcca9e", TX="6e400003-b5a3-f393-e0a9-e50e24dcca9e";
@@ -65,13 +65,26 @@ const NL=String.fromCharCode(10);
 const $=id=>document.getElementById(id), log=t=>{const l=$("log");l.textContent=[new Date().toLocaleTimeString()+"  "+t,...l.textContent.split(NL)].slice(0,30).join(NL);};   // neueste oben
 let rx=null, queue=Promise.resolve();
 const pending=new Map();                 // je Befehlsart nur der neueste Wert (Schieberegler)
+let tx=null;
+const readReply=async()=>new TextDecoder().decode(await tx.readValue());
+// Befehl schreiben und die Antwort abholen (kein Abonnieren noetig)
+async function exchange(cmd){
+  const before=await readReply();
+  await rx.writeValueWithResponse(new TextEncoder().encode(cmd));
+  for(let i=0;i<30;i++){
+    await new Promise(r=>setTimeout(r,70));
+    const now=await readReply();
+    if(now!==before){receive(now.slice(now.indexOf("|")+1));return;}
+  }
+  log("keine Antwort auf: "+cmd);
+}
 function send(cmd){
   if(!rx){log("Nicht verbunden.");return;}
   const key=cmd.split(" ")[0], queued=pending.has(key);
   pending.set(key,cmd);
   if(queued)return;
   queue=queue.then(async()=>{const c=pending.get(key);pending.delete(key);
-    await rx.writeValueWithResponse(new TextEncoder().encode(c));}).catch(e=>log("Fehler: "+e.message));
+    await exchange(c);}).catch(e=>log("Fehler: "+e.message));
 }
 let current=null;
 $("connect").onclick=async()=>{
@@ -86,16 +99,10 @@ $("connect").onclick=async()=>{
     const step=(name,p)=>{log(name+" ...");return Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(new Error("haengt bei: "+name)),20000))]).then(v=>{log(name+" ok");return v;});};
     const gatt=await step("1 GATT verbinden",dev.gatt.connect());
     const svc=await step("2 Dienst suchen",gatt.getPrimaryService(SVC));
-    const tx=await step("3 Antwortkanal suchen",svc.getCharacteristic(TX));
-    let part="";
-    tx.addEventListener("characteristicvaluechanged",e=>{part+=new TextDecoder().decode(e.target.value);
-      const lines=part.split(NL);part=lines.pop();lines.forEach(receive);});
-    await step("4 Antworten abonnieren (Koppeln)",tx.startNotifications());
-    rx=await step("5 Befehlskanal suchen",svc.getCharacteristic(RX));
-    let key=localStorage.getItem("lk-key");   // Schluessel dieses Handys; das Board lernt ihn nur nach Tastendruck
-    if(!key){key=Array.from(crypto.getRandomValues(new Uint8Array(6)),x=>x.toString(16).padStart(2,"0")).join("");localStorage.setItem("lk-key",key);}
-    const hello=()=>rx.writeValueWithResponse(new TextEncoder().encode("auth "+key));
-    try{await step("6 Anmelden",hello());}catch(e){log("Anmelden: "+e.message+" - neuer Versuch");await new Promise(r=>setTimeout(r,3000));await step("6 Anmelden (2)",hello());}
+    tx=await step("3 Antwortkanal suchen",svc.getCharacteristic(TX));
+    rx=await step("4 Befehlskanal suchen",svc.getCharacteristic(RX));
+    const hello=()=>exchange("auth app");
+    try{await step("5 Anmelden",hello());}catch(e){log("Anmelden: "+e.message+" - neuer Versuch");await new Promise(r=>setTimeout(r,3000));await step("5 Anmelden (2)",hello());}
     log("Verbunden.");syncTime();send("cfg");
   }catch(e){log("Fehler: "+e.name+": "+e.message);rx=null;if(current&&current.gatt.connected)current.gatt.disconnect();}
 };
@@ -124,6 +131,6 @@ $("type").onchange=e=>{$("order").value=e.target.selectedOptions[0].dataset.o;sh
 for(const id of["count","maxma","order"])$(id).onchange=e=>send(id+" "+e.target.value);
 for(const b of document.querySelectorAll("[data-c]"))b.onclick=()=>{const c=b.dataset.c;send(c);
   if(c.startsWith("mode ")||c==="off")mark(c);else if(c==="on")send("cfg");};
-log("Seite bereit (v10).");
+log("Seite bereit (v11).");
 </script>
 </html>
