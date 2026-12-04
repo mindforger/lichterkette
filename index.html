@@ -19,11 +19,19 @@ input[type=color]{height:64px;padding:4px}
  <button data-c="mode fade">Atmen</button><button data-c="off">Aus</button><button data-c="on">An</button>
 </div>
 <label>Helligkeit<input type="range" id="bright" min="0" max="255" value="64"></label>
+<label>Weiß-Chip (nur SK6812 RGBW)<input type="range" id="white" min="0" max="255" value="0"></label>
 <label>Tempo<input type="range" id="speed" min="1" max="100" value="30"></label>
 <label>Anzahl LEDs<input type="number" id="count" min="1" max="300" value="50"></label>
+<label>LED-Typ<select id="type">
+ <option value="ws2812" data-o="grb">WS2812B / WS2813 / WS2815 / SK6812 RGB</option>
+ <option value="ws2811" data-o="rgb">WS2811 / APA106</option>
+ <option value="sk6812w" data-o="grb">SK6812 RGBW</option>
+ <option value="apa102" data-o="bgr">APA102 / SK9822 (Takt an GPIO6)</option>
+ <option value="ws2801" data-o="rgb">WS2801 (Takt an GPIO6)</option>
+</select></label>
 <details><summary>Einrichtung</summary>
  <label>Netzteil-Limit (mA)<input type="number" id="maxma" min="100" max="10000" step="100" value="500"></label>
- <label>Farbreihenfolge (falls Rot und Grün vertauscht)<select id="order"><option>grb</option><option>rgb</option></select></label>
+ <label>Farbreihenfolge (falls Farben vertauscht sind)<select id="order"><option>rgb</option><option>rbg</option><option selected>grb</option><option>gbr</option><option>brg</option><option>bgr</option></select></label>
 </details>
 <div class="row"><button data-c="save">Speichern</button><button data-c="status">Status</button></div>
 <div id="log">Erstes Verbinden: Taster an der Kette kurz drücken.</div>
@@ -63,7 +71,8 @@ $("connect").onclick=async()=>{
   }catch(e){log("Fehler: "+e.message);}
 };
 $("color").oninput=e=>send("color "+e.target.value.slice(1));
-for(const id of["bright","speed"])$(id).oninput=e=>send(id+" "+e.target.value);
+for(const id of["bright","white","speed"])$(id).oninput=e=>send(id+" "+e.target.value);
+$("type").onchange=e=>{$("order").value=e.target.selectedOptions[0].dataset.o;send("type "+e.target.value);};   // Board setzt dieselbe Reihenfolge
 for(const id of["count","maxma","order"])$(id).onchange=e=>send(id+" "+e.target.value);
 for(const b of document.querySelectorAll("[data-c]"))b.onclick=()=>send(b.dataset.c);
 log("Seite bereit (v3).");
