@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lichterkette</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#111;color:#eee;max-width:28rem;margin:auto;padding:16px}
+button,input,select{font:inherit;width:100%;box-sizing:border-box;margin:4px 0 12px;padding:10px;border-radius:8px;border:1px solid #555;background:#222;color:#eee}
+input[type=color]{height:64px;padding:4px}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row button{flex:1 1 30%}
+#log{white-space:pre-wrap;color:#9c9;font-size:.85rem}
+</style>
+<h1>Lichterkette</h1>
+<button id="connect">Verbinden</button>
+<label>Farbe<input type="color" id="color" value="#ff7814"></label>
+<div class="row">
+ <button data-c="mode solid">Einfarbig</button><button data-c="mode rainbow">Regenbogen</button>
+ <button data-c="mode chase">Lauflicht</button><button data-c="mode twinkle">Funkeln</button>
+ <button data-c="mode fade">Atmen</button><button data-c="off">Aus</button><button data-c="on">An</button>
+</div>
+<label>Helligkeit<input type="range" id="bright" min="0" max="255" value="64"></label>
+<label>Tempo<input type="range" id="speed" min="1" max="100" value="30"></label>
+<details><summary>Einrichtung</summary>
+ <label>Anzahl LEDs<input type="number" id="count" min="1" max="300" value="50"></label>
+ <label>Netzteil-Limit (mA)<input type="number" id="maxma" min="100" max="10000" step="100" value="500"></label>
+ <label>Farbreihenfolge (falls Rot und Grün vertauscht)<select id="order"><option>grb</option><option>rgb</option></select></label>
+</details>
+<div class="row"><button data-c="save">Speichern</button><button data-c="status">Status</button></div>
+<div id="log">Erstes Verbinden: Taster an der Kette kurz drücken.</div>
+<script>
+"use strict";
+const SVC="6e400001-b5a3-f393-e0a9-e50e24dcca9e", RX="6e400002-b5a3-f393-e0a9-e50e24dcca9e", TX="6e400003-b5a3-f393-e0a9-e50e24dcca9e";
+const NL=String.fromCharCode(10);
+const $=id=>document.getElementById(id), log=t=>{const l=$("log");l.textContent=[new Date().toLocaleTimeString()+"  "+t,...l.textContent.split(NL)].slice(0,30).join(NL);};   // neueste oben
+let rx=null, queue=Promise.resolve();
+const pending=new Map();                 // je Befehlsart nur der neueste Wert (Schieberegler)
+function send(cmd){
+  if(!rx){log("Nicht verbunden.");return;}
+  const key=cmd.split(" ")[0], queued=pending.has(key);
+  pending.set(key,cmd);
+  if(queued)return;
+  queue=queue.then(async()=>{const c=pending.get(key);pending.delete(key);
+    await rx.writeValueWithResponse(new TextEncoder().encode(c));}).catch(e=>log("Fehler: "+e.message));
+}
+$("connect").onclick=async()=>{
+  if(!navigator.bluetooth){log("Dieser Browser kann kein Web Bluetooth (Chrome/Edge verwenden).");return;}
+  try{
+    log("Geraeteauswahl offen ...");
+    const dev=await navigator.bluetooth.requestDevice({filters:[{services:[SVC]}]});
+    dev.addEventListener("gattserverdisconnected",()=>{rx=null;log("Getrennt.");});
+    log("Gewaehlt: "+dev.name+" - verbinde ...");
+    const svc=await(await dev.gatt.connect()).getPrimaryService(SVC);
+    const tx=await svc.getCharacteristic(TX);
+    tx.addEventListener("characteristicvaluechanged",e=>log(new TextDecoder().decode(e.target.value)));
+    log("Koppeln ...");
+    await tx.startNotifications();
+    rx=await svc.getCharacteristic(RX);
+    let key=localStorage.getItem("lk-key");   // Schluessel dieses Handys; das Board lernt ihn nur nach Tastendruck
+    if(!key){key=Array.from(crypto.getRandomValues(new Uint8Array(6)),x=>x.toString(16).padStart(2,"0")).join("");localStorage.setItem("lk-key",key);}
+    const hello=()=>rx.writeValueWithResponse(new TextEncoder().encode("auth "+key));
+    try{await hello();}catch(e){await new Promise(r=>setTimeout(r,3000));await hello();}  // erster Versuch loest ggf. das Pairing aus
+    log("Verbunden.");send("status");
+  }catch(e){log("Fehler: "+e.message);}
+};
+$("color").oninput=e=>send("color "+e.target.value.slice(1));
+for(const id of["bright","speed"])$(id).oninput=e=>send(id+" "+e.target.value);
+for(const id of["count","maxma","order"])$(id).onchange=e=>send(id+" "+e.target.value);
+for(const b of document.querySelectorAll("[data-c]"))b.onclick=()=>send(b.dataset.c);
+log("Seite bereit (v3).");
+</script>
+</html>
