@@ -8,18 +8,19 @@ body{font-family:system-ui,sans-serif;background:#111;color:#eee;max-width:28rem
 button,input,select{font:inherit;width:100%;box-sizing:border-box;margin:4px 0 12px;padding:10px;border-radius:8px;border:1px solid #555;background:#222;color:#eee}
 input[type=color]{height:64px;padding:4px}
 .row{display:flex;gap:8px;flex-wrap:wrap}.row button{flex:1 1 30%}
+.row button.act{background:#2a6;border-color:#6e9}
 #log{white-space:pre-wrap;color:#9c9;font-size:.85rem}
 </style>
 <h1>Lichterkette</h1>
 <button id="connect">Verbinden</button>
 <label>Farbe<input type="color" id="color" value="#ff7814"></label>
+<label id="whiterow" hidden>Weiß-Chip<input type="range" id="white" min="0" max="255" value="0"></label>
 <div class="row">
  <button data-c="mode solid">Einfarbig</button><button data-c="mode rainbow">Regenbogen</button>
  <button data-c="mode chase">Lauflicht</button><button data-c="mode twinkle">Funkeln</button>
  <button data-c="mode fade">Atmen</button><button data-c="off">Aus</button><button data-c="on">An</button>
 </div>
 <label>Helligkeit<input type="range" id="bright" min="0" max="255" value="64"></label>
-<label>Weiß-Chip (nur SK6812 RGBW)<input type="range" id="white" min="0" max="255" value="0"></label>
 <label>Tempo<input type="range" id="speed" min="1" max="100" value="30"></label>
 <label>Anzahl LEDs<input type="number" id="count" min="1" max="300" value="50"></label>
 <label>LED-Typ<select id="type">
@@ -59,7 +60,9 @@ $("connect").onclick=async()=>{
     log("Gewaehlt: "+dev.name+" - verbinde ...");
     const svc=await(await dev.gatt.connect()).getPrimaryService(SVC);
     const tx=await svc.getCharacteristic(TX);
-    tx.addEventListener("characteristicvaluechanged",e=>log(new TextDecoder().decode(e.target.value)));
+    let part="";
+    tx.addEventListener("characteristicvaluechanged",e=>{part+=new TextDecoder().decode(e.target.value);
+      const lines=part.split(NL);part=lines.pop();lines.forEach(receive);});
     log("Koppeln ...");
     await tx.startNotifications();
     rx=await svc.getCharacteristic(RX);
@@ -67,14 +70,23 @@ $("connect").onclick=async()=>{
     if(!key){key=Array.from(crypto.getRandomValues(new Uint8Array(6)),x=>x.toString(16).padStart(2,"0")).join("");localStorage.setItem("lk-key",key);}
     const hello=()=>rx.writeValueWithResponse(new TextEncoder().encode("auth "+key));
     try{await hello();}catch(e){await new Promise(r=>setTimeout(r,3000));await hello();}  // erster Versuch loest ggf. das Pairing aus
-    log("Verbunden.");send("status");
+    log("Verbunden.");send("cfg");
   }catch(e){log("Fehler: "+e.message);}
 };
+const showWhite=()=>$("whiterow").hidden=$("type").value!=="sk6812w";   // nur bei Ketten mit Weiss-Chip
+const mark=c=>{for(const b of document.querySelectorAll("[data-c]"))if(b.dataset.c.startsWith("mode ")||b.dataset.c==="off")b.classList.toggle("act",b.dataset.c===c);};
+function receive(line){
+  const f=line.split(" ");
+  if(f[0]!=="cfg"){log(line);return;}
+  ["type","order","bright","speed","count","white","maxma"].forEach((id,i)=>$(id).value=f[i+1]);
+  $("color").value="#"+f[8];showWhite();mark(f[10]==="1"?"mode "+f[9]:"off");log("Einstellungen vom Board geladen.");
+}
 $("color").oninput=e=>send("color "+e.target.value.slice(1));
 for(const id of["bright","white","speed"])$(id).oninput=e=>send(id+" "+e.target.value);
-$("type").onchange=e=>{$("order").value=e.target.selectedOptions[0].dataset.o;send("type "+e.target.value);};   // Board setzt dieselbe Reihenfolge
+$("type").onchange=e=>{$("order").value=e.target.selectedOptions[0].dataset.o;showWhite();send("type "+e.target.value);};   // Board setzt dieselbe Reihenfolge
 for(const id of["count","maxma","order"])$(id).onchange=e=>send(id+" "+e.target.value);
-for(const b of document.querySelectorAll("[data-c]"))b.onclick=()=>send(b.dataset.c);
-log("Seite bereit (v3).");
+for(const b of document.querySelectorAll("[data-c]"))b.onclick=()=>{const c=b.dataset.c;send(c);
+  if(c.startsWith("mode ")||c==="off")mark(c);else if(c==="on")send("cfg");};
+log("Seite bereit (v5).");
 </script>
 </html>
