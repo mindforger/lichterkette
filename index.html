@@ -9,6 +9,7 @@ button,input,select{font:inherit;width:100%;box-sizing:border-box;margin:4px 0 1
 input[type=color]{height:64px;padding:4px}
 .row{display:flex;gap:8px;flex-wrap:wrap}.row button{flex:1 1 30%}
 .row button.act{background:#2a6;border-color:#6e9}
+fieldset{border:1px solid #a63;border-radius:8px;margin:0 0 12px}
 #log{white-space:pre-wrap;color:#9c9;font-size:.85rem}
 </style>
 <h1>Lichterkette</h1>
@@ -18,8 +19,22 @@ input[type=color]{height:64px;padding:4px}
 <div class="row">
  <button data-c="mode solid">Einfarbig</button><button data-c="mode rainbow">Regenbogen</button>
  <button data-c="mode chase">Lauflicht</button><button data-c="mode twinkle">Funkeln</button>
- <button data-c="mode fade">Atmen</button><button data-c="off">Aus</button><button data-c="on">An</button>
+ <button data-c="mode fade">Atmen</button><button data-c="mode candle">Kerzen</button>
+ <button data-c="mode xmas">Weihnacht</button><button data-c="mode glitter">Glitzern</button>
+ <button data-c="mode colors">Farbwechsel</button><button data-c="mode comet">Komet</button>
+ <button data-c="off">Aus</button><button data-c="on">An</button>
 </div>
+<fieldset id="candlebox" hidden><legend>Kerzensimulator</legend>
+ <div class="row"><button data-k="20,25,30,0,50">Ruhig</button><button data-k="40,60,55,8,25">Normal</button><button data-k="70,90,80,35,10">Zugig</button></div>
+ <label>Farbton 1 (helle Flamme)<input type="color" id="k_c1" value="#ff963c"></label>
+ <label>Farbton 2 (Schwankung und Glut)<input type="color" id="k_c2" value="#ff3200"></label>
+ <label>Farbschwung-Breite<input type="range" id="k_swing" min="0" max="100" value="40"></label>
+ <label>Flackeranteil<input type="range" id="k_share" min="0" max="100" value="60"></label>
+ <label>Flackertiefe<input type="range" id="k_depth" min="0" max="100" value="55"></label>
+ <label>Zugluft<input type="range" id="k_gust" min="0" max="100" value="8"></label>
+ <label>Trägheit der Flamme<input type="range" id="k_soft" min="0" max="100" value="25"></label>
+ <small>Wie schnell geflackert wird, stellt der Regler Tempo ein.</small>
+</fieldset>
 <label>Helligkeit<input type="range" id="bright" min="0" max="255" value="64"></label>
 <label>Tempo<input type="range" id="speed" min="1" max="100" value="30"></label>
 <label>Anzahl LEDs<input type="number" id="count" min="1" max="300" value="50"></label>
@@ -74,19 +89,24 @@ $("connect").onclick=async()=>{
   }catch(e){log("Fehler: "+e.message);}
 };
 const showWhite=()=>$("whiterow").hidden=$("type").value!=="sk6812w";   // nur bei Ketten mit Weiss-Chip
-const mark=c=>{for(const b of document.querySelectorAll("[data-c]"))if(b.dataset.c.startsWith("mode ")||b.dataset.c==="off")b.classList.toggle("act",b.dataset.c===c);};
+const KEYS=["k_swing","k_share","k_depth","k_gust","k_soft"];
+const mark=c=>{$("candlebox").hidden=c!=="mode candle";for(const b of document.querySelectorAll("[data-c]"))if(b.dataset.c.startsWith("mode ")||b.dataset.c==="off")b.classList.toggle("act",b.dataset.c===c);};
 function receive(line){
   const f=line.split(" ");
   if(f[0]!=="cfg"){log(line);return;}
   ["type","order","bright","speed","count","white","maxma"].forEach((id,i)=>$(id).value=f[i+1]);
+  KEYS.forEach((id,i)=>{if(f[11+i]!==undefined)$(id).value=f[11+i];});
+  ["k_c1","k_c2"].forEach((id,i)=>{if(f[16+i])$(id).value="#"+f[16+i];});
   $("color").value="#"+f[8];showWhite();mark(f[10]==="1"?"mode "+f[9]:"off");log("Einstellungen vom Board geladen.");
 }
+for(const id of["k_c1","k_c2"])$(id).oninput=e=>send(id+" "+e.target.value.slice(1));
 $("color").oninput=e=>send("color "+e.target.value.slice(1));
-for(const id of["bright","white","speed"])$(id).oninput=e=>send(id+" "+e.target.value);
+for(const b of document.querySelectorAll("[data-k]"))b.onclick=()=>b.dataset.k.split(",").forEach((v,i)=>{$(KEYS[i]).value=v;send(KEYS[i]+" "+v);});
+for(const id of["bright","white","speed",...KEYS])$(id).oninput=e=>send(id+" "+e.target.value);
 $("type").onchange=e=>{$("order").value=e.target.selectedOptions[0].dataset.o;showWhite();send("type "+e.target.value);};   // Board setzt dieselbe Reihenfolge
 for(const id of["count","maxma","order"])$(id).onchange=e=>send(id+" "+e.target.value);
 for(const b of document.querySelectorAll("[data-c]"))b.onclick=()=>{const c=b.dataset.c;send(c);
   if(c.startsWith("mode ")||c==="off")mark(c);else if(c==="on")send("cfg");};
-log("Seite bereit (v5).");
+log("Seite bereit (v8).");
 </script>
 </html>
