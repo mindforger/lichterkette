@@ -67,16 +67,20 @@ let rx=null, queue=Promise.resolve();
 const pending=new Map();                 // je Befehlsart nur der neueste Wert (Schieberegler)
 let tx=null;
 const readReply=async()=>new TextDecoder().decode(await tx.readValue());
-// Befehl schreiben und die Antwort abholen (kein Abonnieren noetig)
-async function exchange(cmd){
+// Befehl schreiben und die Antwort abholen (kein Abonnieren noetig). say meldet jede einzelne Funkoperation.
+async function exchange(cmd,say=()=>{}){
+  await null;                                              // erst die Ueberschrift des Schritts melden
+  say("  lesen vorher ...");
   const before=await readReply();
+  say("  schreiben ...");
   await rx.writeValueWithResponse(new TextEncoder().encode(cmd));
+  say("  Antwort lesen ...");
   for(let i=0;i<30;i++){
-    await new Promise(r=>setTimeout(r,70));
+    await sleep(70);
     const now=await readReply();
     if(now!==before){receive(now.slice(now.indexOf("|")+1));return;}
   }
-  log("keine Antwort auf: "+cmd);
+  throw new Error("keine Antwort auf: "+cmd);
 }
 function send(cmd){
   if(!rx){log("Nicht verbunden.");return;}
@@ -86,25 +90,44 @@ function send(cmd){
   queue=queue.then(async()=>{const c=pending.get(key);pending.delete(key);
     await exchange(c);}).catch(e=>log("Fehler: "+e.message));
 }
-let current=null;
+let current=null, busy=false;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+// alles Alte verwerfen: sonst blockiert ein haengender Befehl die Warteschlange fuer immer
+function reset(){rx=null;tx=null;queue=Promise.resolve();pending.clear();}
+function hangUp(){reset();if(current)current.gatt.disconnect();}
+addEventListener("pagehide",hangUp);                       // beim Neuladen/Schliessen ausdruecklich trennen
+const onLost=()=>{reset();log("Getrennt.");};
+// jeden Schritt einzeln melden; haengt einer zu lange, sagt die Seite welcher
+function step(name,p,ms=15000){
+  log(name+" ...");
+  let t;
+  return Promise.race([p,new Promise((_,no)=>t=setTimeout(()=>no(new Error("haengt bei: "+name)),ms))]).finally(()=>clearTimeout(t)).then(v=>{log(name+" ok");return v;});
+}
+async function open(dev){                                   // ein kompletter Versuch auf frischer Verbindung
+  const gatt=await step("1 GATT verbinden",dev.gatt.connect());
+  const svc=await step("2 Dienst suchen",gatt.getPrimaryService(SVC));
+  tx=await step("3 Antwortkanal suchen",svc.getCharacteristic(TX));
+  rx=await step("4 Befehlskanal suchen",svc.getCharacteristic(RX));
+  await step("5 Anmelden",exchange("auth app",log),30000);   // beim ersten Mal erscheint hier der Pairing-Dialog
+}
 $("connect").onclick=async()=>{
-  if(current&&current.gatt.connected)current.gatt.disconnect();
+  if(busy){log("Verbindungsaufbau laeuft schon.");return;}
   if(!navigator.bluetooth){log("Dieser Browser kann kein Web Bluetooth (Chrome/Edge verwenden).");return;}
+  busy=true;
   try{
+    hangUp();
     log("Geraeteauswahl offen ...");
-    const dev=current=await navigator.bluetooth.requestDevice({filters:[{services:[SVC]}]});
-    dev.addEventListener("gattserverdisconnected",()=>{rx=null;log("Getrennt.");});
-    log("Gewaehlt: "+dev.name+" - verbinde ...");
-    // jeden Schritt einzeln melden; haengt einer laenger als 20 s, sagt die Seite welcher
-    const step=(name,p)=>{log(name+" ...");return Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(new Error("haengt bei: "+name)),20000))]).then(v=>{log(name+" ok");return v;});};
-    const gatt=await step("1 GATT verbinden",dev.gatt.connect());
-    const svc=await step("2 Dienst suchen",gatt.getPrimaryService(SVC));
-    tx=await step("3 Antwortkanal suchen",svc.getCharacteristic(TX));
-    rx=await step("4 Befehlskanal suchen",svc.getCharacteristic(RX));
-    const hello=()=>exchange("auth app");
-    try{await step("5 Anmelden",hello());}catch(e){log("Anmelden: "+e.message+" - neuer Versuch");await new Promise(r=>setTimeout(r,3000));await step("5 Anmelden (2)",hello());}
+    const dev=await navigator.bluetooth.requestDevice({filters:[{services:[SVC]}]});
+    if(current)current.removeEventListener("gattserverdisconnected",onLost);
+    current=dev;dev.addEventListener("gattserverdisconnected",onLost);
+    for(let n=1;;n++){
+      log("Versuch "+n+" von 3: "+dev.name);
+      try{await open(dev);break;}
+      catch(e){log("Versuch "+n+" gescheitert: "+e.name+": "+e.message);hangUp();if(n===3)throw e;await sleep(2000);}
+    }
     log("Verbunden.");syncTime();send("cfg");
-  }catch(e){log("Fehler: "+e.name+": "+e.message);rx=null;if(current&&current.gatt.connected)current.gatt.disconnect();}
+  }catch(e){log("Fehler: "+e.message);hangUp();}
+  finally{busy=false;}
 };
 const showWhite=()=>$("whiterow").hidden=$("type").value!=="sk6812w";   // nur bei Ketten mit Weiss-Chip
 const KEYS=["k_swing","k_share","k_depth","k_gust","k_soft"];
@@ -131,6 +154,6 @@ $("type").onchange=e=>{$("order").value=e.target.selectedOptions[0].dataset.o;sh
 for(const id of["count","maxma","order"])$(id).onchange=e=>send(id+" "+e.target.value);
 for(const b of document.querySelectorAll("[data-c]"))b.onclick=()=>{const c=b.dataset.c;send(c);
   if(c.startsWith("mode ")||c==="off")mark(c);else if(c==="on")send("cfg");};
-log("Seite bereit (v11).");
+log("Seite bereit (v12).");
 </script>
 </html>
