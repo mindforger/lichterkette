@@ -66,27 +66,31 @@ function send(cmd){
   queue=queue.then(async()=>{const c=pending.get(key);pending.delete(key);
     await rx.writeValueWithResponse(new TextEncoder().encode(c));}).catch(e=>log("Fehler: "+e.message));
 }
+let current=null;
 $("connect").onclick=async()=>{
+  if(current&&current.gatt.connected)current.gatt.disconnect();
   if(!navigator.bluetooth){log("Dieser Browser kann kein Web Bluetooth (Chrome/Edge verwenden).");return;}
   try{
     log("Geraeteauswahl offen ...");
-    const dev=await navigator.bluetooth.requestDevice({filters:[{services:[SVC]}]});
+    const dev=current=await navigator.bluetooth.requestDevice({filters:[{services:[SVC]}]});
     dev.addEventListener("gattserverdisconnected",()=>{rx=null;log("Getrennt.");});
     log("Gewaehlt: "+dev.name+" - verbinde ...");
-    const svc=await(await dev.gatt.connect()).getPrimaryService(SVC);
-    const tx=await svc.getCharacteristic(TX);
+    // jeden Schritt einzeln melden; haengt einer laenger als 20 s, sagt die Seite welcher
+    const step=(name,p)=>{log(name+" ...");return Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(new Error("haengt bei: "+name)),20000))]).then(v=>{log(name+" ok");return v;});};
+    const gatt=await step("1 GATT verbinden",dev.gatt.connect());
+    const svc=await step("2 Dienst suchen",gatt.getPrimaryService(SVC));
+    const tx=await step("3 Antwortkanal suchen",svc.getCharacteristic(TX));
     let part="";
     tx.addEventListener("characteristicvaluechanged",e=>{part+=new TextDecoder().decode(e.target.value);
       const lines=part.split(NL);part=lines.pop();lines.forEach(receive);});
-    log("Koppeln ...");
-    await tx.startNotifications();
-    rx=await svc.getCharacteristic(RX);
+    await step("4 Antworten abonnieren (Koppeln)",tx.startNotifications());
+    rx=await step("5 Befehlskanal suchen",svc.getCharacteristic(RX));
     let key=localStorage.getItem("lk-key");   // Schluessel dieses Handys; das Board lernt ihn nur nach Tastendruck
     if(!key){key=Array.from(crypto.getRandomValues(new Uint8Array(6)),x=>x.toString(16).padStart(2,"0")).join("");localStorage.setItem("lk-key",key);}
     const hello=()=>rx.writeValueWithResponse(new TextEncoder().encode("auth "+key));
-    try{await hello();}catch(e){await new Promise(r=>setTimeout(r,3000));await hello();}  // erster Versuch loest ggf. das Pairing aus
+    try{await step("6 Anmelden",hello());}catch(e){log("Anmelden: "+e.message+" - neuer Versuch");await new Promise(r=>setTimeout(r,3000));await step("6 Anmelden (2)",hello());}
     log("Verbunden.");send("cfg");
-  }catch(e){log("Fehler: "+e.message);}
+  }catch(e){log("Fehler: "+e.name+": "+e.message);rx=null;if(current&&current.gatt.connected)current.gatt.disconnect();}
 };
 const showWhite=()=>$("whiterow").hidden=$("type").value!=="sk6812w";   // nur bei Ketten mit Weiss-Chip
 const KEYS=["k_swing","k_share","k_depth","k_gust","k_soft"];
@@ -107,6 +111,6 @@ $("type").onchange=e=>{$("order").value=e.target.selectedOptions[0].dataset.o;sh
 for(const id of["count","maxma","order"])$(id).onchange=e=>send(id+" "+e.target.value);
 for(const b of document.querySelectorAll("[data-c]"))b.onclick=()=>{const c=b.dataset.c;send(c);
   if(c.startsWith("mode ")||c==="off")mark(c);else if(c==="on")send("cfg");};
-log("Seite bereit (v8).");
+log("Seite bereit (v9).");
 </script>
 </html>
