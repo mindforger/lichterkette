@@ -31,6 +31,8 @@ summary{padding:14px 0;cursor:pointer;user-select:none}
 details[open]{padding-bottom:8px}
 label{display:block}
 .times{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#clocks{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;text-align:center;margin:10px 0}
+#clocks b{display:block;font-size:1.25em;font-variant-numeric:tabular-nums}#clocks .off{color:#fa4}
 input[type=checkbox]{width:22px;height:22px;margin:0 10px 0 0;vertical-align:middle}
 small{color:#999;display:block;margin:0 0 8px}
 #log{white-space:pre-wrap;color:#9c9;font-size:.75rem;max-height:40vh;overflow:auto;margin:8px 0}
@@ -107,11 +109,15 @@ small{color:#999;display:block;margin:0 0 8px}
  <button data-c="mode chase">Lauflicht</button><button data-c="mode comet">Komet</button>
 </div>
 
+<div id="clocks"><div><small>Uhr der Kette</small><b id="boardtime">--:--:--</b></div>
+ <button id="sync">Sync</button>
+ <div><small>Uhr hier</small><b id="heretime">--:--:--</b></div></div>
+
 <details><summary>Zeitschaltuhr</summary>
  <label><input type="checkbox" id="timer">eingeschaltet</label>
  <div class="times"><label>1. an<input type="time" id="t1a" value="16:00"></label><label>1. aus<input type="time" id="t1b" value="23:00"></label>
  <label>2. an<input type="time" id="t2a" value="00:00"></label><label>2. aus<input type="time" id="t2b" value="00:00"></label></div>
- <small id="clock">Die Uhr wird vom Handy gestellt.</small><small>An = Aus: Fenster unbenutzt. Von Hand schalten gilt bis zur nächsten Schaltzeit.</small>
+ <small id="clock">Die Uhr wird mit „Sync“ vom Handy gestellt.</small><small>An = Aus: Fenster unbenutzt. Von Hand schalten gilt bis zur nächsten Schaltzeit.</small>
 </details>
 
 <details><summary>Einrichtung</summary>
@@ -123,6 +129,8 @@ small{color:#999;display:block;margin:0 0 8px}
   <option value="apa102" data-o="bgr">APA102 / SK9822 (Takt an GPIO6)</option>
   <option value="ws2801" data-o="rgb">WS2801 (Takt an GPIO6)</option>
  </select></label>
+ <small id="wiring"></small>
+ <small id="rtcinfo"></small>
  <label>Farbreihenfolge (falls Farben vertauscht sind)<select id="order"><option>rgb</option><option>rbg</option><option selected>grb</option><option>gbr</option><option>brg</option><option>bgr</option></select></label>
  <label>Netzteil-Limit gesamt (mA)<input type="number" id="maxma" min="100" max="10000" step="100" value="500"></label>
  <label>Max. Strom je LED, Rot+Grün+Blau voll (mA)<input type="number" id="ledma" min="5" max="100" value="60"></label>
@@ -232,7 +240,7 @@ async function establish(delays){
       try{
         await open(current);
         if(mine!==run){hangUp();return;}
-        ready=true;show("ok","Verbunden.");syncTime();send("cfg");send("pal");return;
+        ready=true;autoSync=true;boardOffset=null;show("ok","Verbunden mit "+current.name+".");send("now");send("cfg");send("pal");send("pins");return;
       }catch(e){if(mine!==run)return;log("Versuch gescheitert: "+e.name+": "+e.message);hangUp();}
     }
     wanted=false;show("","Keine Verbindung. „Verbinden“ tippen, notfalls vorher BOOT.");
@@ -388,7 +396,19 @@ for(const b of all("[data-pick]"))b.onclick=()=>openPick(b.dataset.pick,b.textCo
 
 // ---------- Werte vom Board ----------
 const KEYS=["k_swing","k_share","k_depth","k_gust","k_soft"];
-const showWhite=()=>$("whiterow").hidden=$("type").value!=="sk6812w";   // nur bei Ketten mit Weiss-Chip
+// wiring hint, built from what the board reports ("pins"), never from fixed numbers in this page
+let pins=null;
+const SUPPLY={ws2812:"5 V (WS2815: 12 V)",ws2811:"5 V oder 12 V, Aufdruck prüfen",sk6812w:"5 V, mit Weiß-Chip",apa102:"5 V",ws2801:"5 V"};
+const RTCSTATE=["nicht gefunden","erkannt, Zeit gültig","erkannt, Zeit noch ungültig"];
+function wiring(){
+  const type=$("type").value,clocked=type==="apa102"||type==="ws2801";
+  if(!pins){$("wiring").textContent="Die Pinbelegung meldet die Kette nach dem Verbinden.";$("rtcinfo").textContent="";return;}
+  const[board,data,clock,button,sda,scl,nc,gnd,state]=pins;
+  $("wiring").textContent="LED: Daten "+data+(clocked?" → DI · Takt "+clock+" → CI":" → DIN")+" · GND gemeinsam · Versorgung "+SUPPLY[type]+" · Zusatztaster "+button+" gegen GND";
+  $("rtcinfo").textContent="RTC DS3231 (+ D C NC −): + → 3V3 · D → "+sda+" · C → "+scl+" · NC → "+nc+" (frei lassen) · − → "+gnd+" (Masse per Programm). "+
+    "Nur für "+board+" festgelegt! Status: "+RTCSTATE[+state]+".";
+}
+const showWhite=()=>{$("whiterow").hidden=$("type").value!=="sk6812w";wiring();};   // nur bei Ketten mit Weiss-Chip
 let modeName="", loaded=false, isOn=true;
 function paintNow(){
   if(!loaded)return;
@@ -425,6 +445,8 @@ function mark(c){
 function receive(line){
   const f=line.split(" ");
   if(f[0]==="log"){log("Board-Protokoll:"+NL+line.slice(4).split(";").filter(Boolean).join(NL));log("Board-Protokoll steht unter Diagnose.");return;}
+  if(f[0]==="now"){gotTime(+f[1]);return;}
+  if(f[0]==="pins"){pins=f.slice(1);wiring();return;}
   if(f[0]==="pal"){favs=f[1].split(",");paintPal();return;}
   if(f[0]!=="cfg"){log(line,line==="ok"||line==="verbunden");return;}
   ["type","order","bright","speed","count","white","maxma"].forEach((id,i)=>$(id).value=f[i+1]);
@@ -432,7 +454,7 @@ function receive(line){
   if(f[26]&&f[26]!=="-")f[26].split(",").forEach((h,i)=>{if(target!=="c"+i)$("c"+i).value="#"+h;});
   if(f[21]!==undefined){$("timer").checked=f[18]==="1";
     for(const[id,v]of[["t1",f[19]],["t2",f[20]]]){$(id+"a").value=v.slice(0,2)+":"+v.slice(2,4);$(id+"b").value=v.slice(5,7)+":"+v.slice(7,9);}
-    $("clock").textContent="Uhr der Kette: "+f[21]+". Nach Stromausfall ist die Zeitschaltuhr aus.";}
+    $("clock").textContent="Ohne RTC-Modul ist die Zeitschaltuhr nach Stromausfall aus.";}
   if(f[22]!==undefined)$("ledma").value=f[22];
   if(f[23]!==undefined)$("glatt").checked=f[23]==="1";
   if(f[25]!==undefined&&+f[25]>=0)$("bonds").textContent="Gekoppelte Geräte auf der Kette: "+f[25]+" von 8";
@@ -442,7 +464,23 @@ function receive(line){
 }
 
 // ---------- Bedienung ----------
-const syncTime=()=>send("time "+(Math.floor(Date.now()/1000)-new Date().getTimezoneOffset()*60));   // Ortszeit des Handys
+const localNow=()=>Math.floor(Date.now()/1000)-new Date().getTimezoneOffset()*60;   // Ortszeit des Handys
+const syncTime=()=>{send("time "+localNow());send("now");send("pins");};
+let boardOffset=null,autoSync=false;                     // Kette minus Handy in Sekunden, null = unbekannt
+function gotTime(t){
+  boardOffset=t?t-localNow():null;
+  if(!t&&autoSync){autoSync=false;syncTime();send("cfg");}     // nur eine ungestellte Uhr wird ungefragt gestellt
+  paintClocks();
+}
+const hhmmss=t=>new Date(t*1000).toISOString().slice(11,19);
+function paintClocks(){
+  $("heretime").textContent=hhmmss(localNow());
+  const known=ready&&boardOffset!==null;
+  $("boardtime").textContent=known?hhmmss(localNow()+boardOffset):"--:--:--";
+  $("boardtime").className=known&&Math.abs(boardOffset)>2?"off":"";
+}
+$("sync").onclick=()=>{syncTime();send("cfg");};
+setInterval(paintClocks,500);
 $("timer").onchange=e=>{syncTime();send("timer "+(e.target.checked?1:0));send("cfg");};
 for(const id of["t1","t2"])for(const end of["a","b"])$(id+end).onchange=()=>{const a=$(id+"a").value,b=$(id+"b").value;if(a&&b){syncTime();send(id+" "+a.replace(":","")+"-"+b.replace(":",""));send("cfg");}};
 for(const id of["bright","white","speed","per",...KEYS])$(id).oninput=e=>live(id+" "+e.target.value);
@@ -451,7 +489,7 @@ for(const id of["count","maxma","ledma","order"])$(id).onchange=e=>send(id+" "+e
 $("glatt").onchange=e=>send("glatt "+(e.target.checked?1:0));
 for(const b of all("[data-c]"))b.onclick=()=>{const c=b.dataset.c,y=b.getBoundingClientRect().top;send(c);
   if(c.startsWith("mode ")||c==="off"){mark(c);scrollBy(0,b.getBoundingClientRect().top-y);}else if(c==="on"){isOn=true;send("cfg");}};
-paintSwatches();
+paintSwatches();showWhite();
 log("Seite bereit (v14).",true);
 </script>
 </html>
