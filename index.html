@@ -4,78 +4,188 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Lichterkette</title>
 <style>
-body{font-family:system-ui,sans-serif;background:#111;color:#eee;max-width:28rem;margin:auto;padding:16px}
-button,input,select{font:inherit;width:100%;box-sizing:border-box;margin:4px 0 12px;padding:10px;border-radius:8px;border:1px solid #555;background:#222;color:#eee}
-input[type=color]{height:64px;padding:4px}
-.row{display:flex;gap:8px;flex-wrap:wrap}.row button{flex:1 1 30%}
-.row button.act{background:#2a6;border-color:#6e9}
-fieldset{border:1px solid #a63;border-radius:8px;margin:0 0 12px}
-input[type=checkbox]{width:auto;margin-right:8px}.row label{flex:1}
-#log{white-space:pre-wrap;color:#9c9;font-size:.85rem}
+:root{--strip:min(13vw,64px)}
+*{box-sizing:border-box}
+html{background:#111}
+body{font-family:system-ui,sans-serif;color:#eee;margin:0;-webkit-tap-highlight-color:transparent}
+/* Wischstreifen: hier liegt nichts Bedienbares, Wischen scrollt nur */
+body::before,body::after{content:"";position:fixed;top:0;bottom:0;width:var(--strip);background:repeating-linear-gradient(135deg,#191919 0 10px,#161616 10px 20px)}
+body::before{left:0}body::after{right:0}
+main{max-width:30rem;margin:0 auto;padding:0 6px 40vh}
+@media (max-width:40rem){main{margin:0 var(--strip)}}
+button,input,select{font:inherit;color:#eee;background:#222;border:1px solid #555;border-radius:10px;padding:10px}
+button{min-height:48px;touch-action:manipulation;user-select:none}
+input,select{width:100%;margin:4px 0 12px}
+#top{position:sticky;top:0;z-index:20;background:#111;padding:10px 0 6px}
+#connect{width:100%;font-weight:600;font-size:1.1rem}
+#state{display:flex;gap:8px;align-items:center;font-size:.8rem;color:#aaa;margin-top:6px;min-height:2.4em}
+#dot{flex:0 0 10px;height:10px;border-radius:50%;background:#a44}
+#dot.wait{background:#da2}#dot.ok{background:#3c6}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 12px}
+button.act{background:#2a6;border-color:#6e9}
+.swatch{display:flex;align-items:center;justify-content:space-between;width:100%;margin:0 0 10px}
+.swatch[hidden]{display:none}
+.swatch i{display:block;width:45%;height:32px;border-radius:8px;border:1px solid #777}
+details{border:1px solid #444;border-radius:10px;margin:0 0 10px;padding:0 10px}
+summary{padding:14px 0;cursor:pointer;user-select:none}
+details[open]{padding-bottom:8px}
+label{display:block}
+.times{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+input[type=checkbox]{width:22px;height:22px;margin:0 10px 0 0;vertical-align:middle}
+small{color:#999;display:block;margin:0 0 8px}
+#log{white-space:pre-wrap;color:#9c9;font-size:.75rem;max-height:40vh;overflow:auto;margin:8px 0}
+/* wischsicherer Regler: nur waagerechtes Ziehen am Griff */
+.sl{margin:0 0 14px}
+.sl .name{display:flex;justify-content:space-between;margin:0 0 4px}
+.sl .line{display:flex;align-items:center;gap:6px}
+.sl button{flex:0 0 40px;min-height:44px;padding:0;font-size:1.4rem}
+.sl .track{flex:1;position:relative;height:44px;touch-action:pan-y;margin:0 14px}
+.sl .rail{position:absolute;left:0;right:0;top:19px;height:6px;border-radius:3px;background:#333}
+.sl .fill{position:absolute;left:0;top:19px;height:6px;border-radius:3px;background:#2a6}
+.sl .knob{position:absolute;top:6px;width:32px;height:32px;margin-left:-16px;border-radius:50%;background:#ddd;border:3px solid #2a6}
+.sl.drag .knob{background:#fff;transform:scale(1.15)}
+/* Farbmenue */
+#pick{position:fixed;inset:0;z-index:10;background:#000c;display:flex;padding-top:var(--top,150px);align-items:flex-start;justify-content:center;touch-action:none}
+#pick[hidden]{display:none}
+#panel{background:#1b1b1b;border:1px solid #555;border-radius:16px;padding:14px;width:min(94vw,360px)}
+#panel h2{font-size:1rem;margin:0 0 10px}
+#wheel{position:relative;width:min(76vw,280px,34vh);aspect-ratio:1;margin:0 auto;user-select:none}
+#ring{position:absolute;inset:0;border-radius:50%;touch-action:none;background:conic-gradient(red,#ff0,#0f0,#0ff,#00f,#f0f,red);-webkit-mask:radial-gradient(closest-side,#0000 72%,#000 73%);mask:radial-gradient(closest-side,#0000 72%,#000 73%)}
+#hmark{position:absolute;width:26px;height:26px;margin:-13px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 4px #000;pointer-events:none}
+.disc{position:absolute;inset:19%;border-radius:50%;overflow:hidden;display:flex;gap:3%}   /* liegt ganz innerhalb des Rings */
+.half{position:relative;flex:1;touch-action:none}
+.half .mark{position:absolute;left:0;right:0;height:4px;margin-top:-2px;background:#fff;box-shadow:0 0 3px #000;pointer-events:none}
+.legend{display:flex;justify-content:space-around;margin:8px 0;font-size:.9rem}
+#panel{max-height:calc(100vh - var(--top,150px) - 4px);overflow:auto;padding:8px 14px}
+#panel h2{margin:0 0 4px}
+#now{border:1px solid #444;border-radius:10px;background:#181818;padding:6px 10px;margin-top:4px;font-size:.78rem;line-height:1.5;overflow:hidden}
+#now b{font-size:.95rem;margin-right:6px}
+#now span{margin-right:8px;white-space:nowrap}
+#now i{display:inline-block;width:12px;height:12px;border-radius:3px;border:1px solid #888;margin-right:3px;vertical-align:-1px}
+.bar{display:flex;gap:8px;margin:0 0 8px}
+#preview{flex:1;min-width:0;margin:0;padding:6px;min-height:40px;border-radius:8px;text-align:center;font:600 1.15rem monospace;text-transform:uppercase;touch-action:manipulation}
+#qrbtn{flex:0 0 56px;min-height:40px;padding:0}
+.pal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin:0 0 8px}
+.pal button{min-height:32px;padding:0;border-radius:8px;-webkit-touch-callout:none}
+.pal button.empty{border-style:dashed;background:#222!important}
+#qr{position:absolute;inset:0;z-index:3;display:flex;align-items:center;justify-content:center;background:#fff;border-radius:12px}
+#qr[hidden]{display:none}#qr svg{width:92%;height:92%}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 </style>
-<h1>Lichterkette</h1>
-<button id="connect">Verbinden</button>
-<label>Farbe<input type="color" id="color" value="#ff7814"></label>
-<label id="whiterow" hidden>Weiß-Chip<input type="range" id="white" min="0" max="255" value="0"></label>
-<div class="row">
- <button data-c="mode solid">Einfarbig</button><button data-c="mode rainbow">Regenbogen</button>
- <button data-c="mode chase">Lauflicht</button><button data-c="mode twinkle">Funkeln</button>
- <button data-c="mode fade">Atmen</button><button data-c="mode candle">Kerzen</button>
- <button data-c="mode xmas">Weihnacht</button><button data-c="mode glitter">Glitzern</button>
- <button data-c="mode colors">Farbwechsel</button><button data-c="mode comet">Komet</button>
- <button data-c="off">Aus</button><button data-c="on">An</button>
+<main>
+<div id="top">
+ <button id="connect">Verbinden</button>
+ <div id="state"><span id="dot"></span><span id="last">Neues Gerät: BOOT an der Kette kurz drücken.</span></div>
+ <div id="now">Noch keine Werte von der Kette.</div>
 </div>
-<fieldset id="candlebox" hidden><legend>Kerzensimulator</legend>
- <div class="row"><button data-k="20,25,30,0,50">Ruhig</button><button data-k="40,60,55,8,25">Normal</button><button data-k="70,90,80,35,10">Zugig</button></div>
- <label>Farbton 1 (helle Flamme)<input type="color" id="k_c1" value="#ff963c"></label>
- <label>Farbton 2 (Schwankung und Glut)<input type="color" id="k_c2" value="#ff3200"></label>
- <label>Farbschwung-Breite<input type="range" id="k_swing" min="0" max="100" value="40"></label>
- <label>Flackeranteil<input type="range" id="k_share" min="0" max="100" value="60"></label>
- <label>Flackertiefe<input type="range" id="k_depth" min="0" max="100" value="55"></label>
- <label>Zugluft<input type="range" id="k_gust" min="0" max="100" value="8"></label>
- <label>Trägheit der Flamme<input type="range" id="k_soft" min="0" max="100" value="25"></label>
- <small>Wie schnell geflackert wird, stellt der Regler Tempo ein.</small>
-</fieldset>
-<label>Helligkeit<input type="range" id="bright" min="0" max="255" value="64"></label>
-<label>Tempo<input type="range" id="speed" min="1" max="100" value="30"></label>
-<label>Anzahl LEDs<input type="number" id="count" min="1" max="300" value="50"></label>
-<label>LED-Typ<select id="type">
- <option value="ws2812" data-o="grb">WS2812B / WS2813 / WS2815 / SK6812 RGB</option>
- <option value="ws2811" data-o="rgb">WS2811 / APA106</option>
- <option value="sk6812w" data-o="grb">SK6812 RGBW</option>
- <option value="apa102" data-o="bgr">APA102 / SK9822 (Takt an GPIO6)</option>
- <option value="ws2801" data-o="rgb">WS2801 (Takt an GPIO6)</option>
-</select></label>
+
+<button class="swatch" data-pick="c0" id="maincolor"><span>Farbe</span><i></i></button>
+<div id="morecolors" hidden>
+ <button class="swatch" data-pick="c1"><span>Farbe 2</span><i></i></button>
+ <button class="swatch" data-pick="c2"><span>Farbe 3</span><i></i></button>
+ <button class="swatch" data-pick="c3"><span>Farbe 4</span><i></i></button>
+</div>
+<input type="hidden" id="c0" value="#ff7814"><input type="hidden" id="c1" value="#ff3200"><input type="hidden" id="c2" value="#ffaa00"><input type="hidden" id="c3" value="#003cff">
+<div id="whiterow" hidden><input type="range" id="white" min="0" max="255" value="0" data-name="Weiß-Chip"></div>
+<input type="range" id="bright" min="0" max="255" value="64" data-name="Helligkeit">
+<input type="range" id="speed" min="1" max="100" value="30" data-name="Tempo">
+<div id="perrow" hidden><input type="range" id="per" min="0" max="300" value="10" data-name="Perioden auf der Kette" data-scale="10"></div>
+<div id="candlerows" hidden>
+<input type="range" id="k_swing" min="0" max="100" value="40" data-name="Farbschwung">
+<input type="range" id="k_share" min="0" max="100" value="60" data-name="Flackeranteil">
+<input type="range" id="k_depth" min="0" max="100" value="55" data-name="Flackertiefe">
+<input type="range" id="k_gust" min="0" max="100" value="8" data-name="Zugluft">
+<input type="range" id="k_soft" min="0" max="100" value="25" data-name="Trägheit">
+</div>
+
+<div class="grid">
+ <button data-c="on">An</button><button data-c="off">Aus</button>
+ <button data-c="mode solid">Einfarbig</button><button data-c="mode candle">Kerzen</button>
+ <button data-c="mode rainbow">Regenbogen</button><button data-c="mode xmas">Weihnacht</button>
+ <button data-c="mode twinkle">Funkeln</button><button data-c="mode glitter">Glitzern</button>
+ <button data-c="mode fade">Atmen</button><button data-c="mode colors">Farbwechsel</button>
+ <button data-c="mode chase">Lauflicht</button><button data-c="mode comet">Komet</button>
+</div>
+
 <details><summary>Zeitschaltuhr</summary>
  <label><input type="checkbox" id="timer">eingeschaltet</label>
- <div class="row"><label>1. an<input type="time" id="t1a" value="16:00"></label><label>1. aus<input type="time" id="t1b" value="23:00"></label></div>
- <div class="row"><label>2. an<input type="time" id="t2a" value="00:00"></label><label>2. aus<input type="time" id="t2b" value="00:00"></label></div>
- <small id="clock">Die Uhr wird vom Handy gestellt.</small><br><small>An = Aus: Fenster unbenutzt. Von Hand schalten gilt bis zur n&auml;chsten Schaltzeit.</small>
+ <div class="times"><label>1. an<input type="time" id="t1a" value="16:00"></label><label>1. aus<input type="time" id="t1b" value="23:00"></label>
+ <label>2. an<input type="time" id="t2a" value="00:00"></label><label>2. aus<input type="time" id="t2b" value="00:00"></label></div>
+ <small id="clock">Die Uhr wird vom Handy gestellt.</small><small>An = Aus: Fenster unbenutzt. Von Hand schalten gilt bis zur nächsten Schaltzeit.</small>
 </details>
+
 <details><summary>Einrichtung</summary>
- <label>Netzteil-Limit (mA)<input type="number" id="maxma" min="100" max="10000" step="100" value="500"></label>
- <label>Strom je LED bei Rot+Gr&uuml;n+Blau voll (mA)<input type="number" id="ledma" min="5" max="100" value="60"></label>
- <button data-c="strom">Strom anzeigen</button>
+ <label>Anzahl LEDs<input type="number" id="count" min="1" max="300" value="50"></label>
+ <label>LED-Typ<select id="type">
+  <option value="ws2812" data-o="grb">WS2812B / WS2813 / WS2815 / SK6812 RGB</option>
+  <option value="ws2811" data-o="rgb">WS2811 / APA106</option>
+  <option value="sk6812w" data-o="grb">SK6812 RGBW</option>
+  <option value="apa102" data-o="bgr">APA102 / SK9822 (Takt an GPIO6)</option>
+  <option value="ws2801" data-o="rgb">WS2801 (Takt an GPIO6)</option>
+ </select></label>
  <label>Farbreihenfolge (falls Farben vertauscht sind)<select id="order"><option>rgb</option><option>rbg</option><option selected>grb</option><option>gbr</option><option>brg</option><option>bgr</option></select></label>
+ <label>Netzteil-Limit gesamt (mA)<input type="number" id="maxma" min="100" max="10000" step="100" value="500"></label>
+ <label>Max. Strom je LED, Rot+Grün+Blau voll (mA)<input type="number" id="ledma" min="5" max="100" value="60"></label>
+ <label><input type="checkbox" id="glatt">Strombegrenzung glätten (gegen Pumpen)</label>
+ <small>Alle Änderungen werden nach 5 Sekunden von selbst gespeichert.</small>
 </details>
-<div class="row"><button data-c="save">Speichern</button><button data-c="status">Status</button></div>
-<div id="log">Neues Geraet: BOOT an der Kette kurz drücken.</div>
+
+<details><summary>Diagnose</summary>
+ <div class="two"><button data-c="status">Status</button><button data-c="strom">Strom anzeigen</button>
+ <button data-c="log">Board-Protokoll</button><button id="copy">Protokoll kopieren</button></div>
+ <small id="bonds"></small>
+ <div id="log"></div>
+</details>
+</main>
+
+<div id="pick" hidden>
+ <div id="panel">
+  <h2 id="picktitle">Farbe</h2>
+  <div class="bar"><input id="preview" maxlength="12" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Farbcode" title="Farbcode eingeben, mit oder ohne #"><button id="qrbtn">QR</button></div>
+  <small>Favoriten: tippen übernimmt, lange drücken oder Rechtsklick speichert</small>
+  <div class="pal" id="favs"></div>
+  <div id="wheel">
+   <div id="qr" hidden></div>
+   <div id="ring"></div><div id="hmark"></div>
+   <div class="disc"><div class="half" id="sat"><div class="mark"></div></div><div class="half" id="val"><div class="mark"></div></div></div>
+  </div>
+  <div class="legend"><span id="stext">Sättigung</span><span id="vtext">Helligkeit</span></div>
+  <small>Zuletzt übernommen (auf diesem Gerät)</small>
+  <div class="pal" id="hists"></div>
+  <div class="two"><button id="undo">Zurücksetzen</button><button id="done" class="act">Fertig</button></div>
+ </div>
+</div>
+
 <script>
 "use strict";
 const SVC="6e400001-b5a3-f393-e0a9-e50e24dcca9e", RX="6e400002-b5a3-f393-e0a9-e50e24dcca9e", TX="6e400003-b5a3-f393-e0a9-e50e24dcca9e";
 const NL=String.fromCharCode(10);
-const $=id=>document.getElementById(id), log=t=>{const l=$("log");l.textContent=[new Date().toLocaleTimeString()+"  "+t,...l.textContent.split(NL)].slice(0,30).join(NL);};   // neueste oben
-let rx=null, queue=Promise.resolve();
-const pending=new Map();                 // je Befehlsart nur der neueste Wert (Schieberegler)
-let tx=null;
+const $=id=>document.getElementById(id), all=q=>[...document.querySelectorAll(q)];
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+// ---------- Protokoll (bleibt ueber Neuladen erhalten) ----------
+const store={get(){try{return localStorage.getItem("log")||"";}catch{return "";}},set(v){try{localStorage.setItem("log",v);}catch{}}};
+let history_=store.get().split(NL).filter(Boolean);
+function log(t,quiet){
+  history_=[new Date().toLocaleTimeString()+"  "+t,...history_].slice(0,150);   // neueste oben
+  const text=history_.join(NL);$("log").textContent=text;store.set(text);
+  if(!quiet)$("last").textContent=t;
+}
+$("copy").onclick=async()=>{try{await navigator.clipboard.writeText(history_.join(NL));log("Protokoll kopiert.");}catch(e){log("Kopieren ging nicht: "+e.message);}};
+
+// ---------- Funk ----------
+let rx=null, tx=null, queue=Promise.resolve(), ready=false;
+const pending=new Map();                 // je Befehlsart nur der neueste Wert (Regler)
 const readReply=async()=>new TextDecoder().decode(await tx.readValue());
 // Befehl schreiben und die Antwort abholen (kein Abonnieren noetig). say meldet jede einzelne Funkoperation.
 async function exchange(cmd,say=()=>{}){
   await null;                                              // erst die Ueberschrift des Schritts melden
+  const bytes=new TextEncoder().encode(cmd);
+  if(cmd[0]==="~"){await rx.writeValueWithResponse(bytes);await sleep(60);return;}   // live: ohne Antwort, ca. 10/s
   say("  lesen vorher ...");
   const before=await readReply();
   say("  schreiben ...");
-  await rx.writeValueWithResponse(new TextEncoder().encode(cmd));
+  await rx.writeValueWithResponse(bytes);
   say("  Antwort lesen ...");
   for(let i=0;i<30;i++){
     await sleep(70);
@@ -85,78 +195,263 @@ async function exchange(cmd,say=()=>{}){
   throw new Error("keine Antwort auf: "+cmd);
 }
 function send(cmd){
-  if(!rx){log("Nicht verbunden.");return;}
-  const key=cmd.split(" ")[0], queued=pending.has(key);
-  pending.set(key,cmd);
+  if(!ready){log("Nicht verbunden.");return;}
+  const w=cmd.split(" "), name=w[0].replace("~",""), key=name==="c"||name==="fav"?name+w[1]:name, queued=pending.has(key);
+  pending.delete(key);pending.set(key,cmd);
   if(queued)return;
-  queue=queue.then(async()=>{const c=pending.get(key);pending.delete(key);
+  queue=queue.then(async()=>{const c=pending.get(key);if(c===undefined)return;pending.delete(key);
     await exchange(c);}).catch(e=>log("Fehler: "+e.message));
 }
-let current=null, busy=false;
-const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const live=cmd=>{if(ready)send("~"+cmd);};
+
+// ---------- Verbinden, automatisch wieder verbinden, im Hintergrund freigeben ----------
+let current=null, busy=false, wanted=false, released=false, hideTimer=0, run=0;
+function show(kind,text){$("dot").className=kind;$("connect").textContent=kind==="ok"?"Trennen":kind==="wait"?"Abbrechen":"Verbinden";if(text)log(text);}
 // alles Alte verwerfen: sonst blockiert ein haengender Befehl die Warteschlange fuer immer
-function reset(){rx=null;tx=null;queue=Promise.resolve();pending.clear();}
-function hangUp(){reset();if(current)current.gatt.disconnect();}
-addEventListener("pagehide",hangUp);                       // beim Neuladen/Schliessen ausdruecklich trennen
-const onLost=()=>{reset();log("Getrennt.");};
-// jeden Schritt einzeln melden; haengt einer zu lange, sagt die Seite welcher
+function reset(){ready=false;rx=null;tx=null;queue=Promise.resolve();pending.clear();}
+function hangUp(){reset();if(current&&current.gatt.connected)current.gatt.disconnect();}
 function step(name,p,ms=15000){
   log(name+" ...");
   let t;
-  return Promise.race([p,new Promise((_,no)=>t=setTimeout(()=>no(new Error("haengt bei: "+name)),ms))]).finally(()=>clearTimeout(t)).then(v=>{log(name+" ok");return v;});
+  return Promise.race([p,new Promise((_,no)=>t=setTimeout(()=>no(new Error("hängt bei: "+name)),ms))]).finally(()=>clearTimeout(t)).then(v=>{log(name+" ok");return v;});
 }
 async function open(dev){                                   // ein kompletter Versuch auf frischer Verbindung
   const gatt=await step("1 GATT verbinden",dev.gatt.connect());
   const svc=await step("2 Dienst suchen",gatt.getPrimaryService(SVC));
   tx=await step("3 Antwortkanal suchen",svc.getCharacteristic(TX));
   rx=await step("4 Befehlskanal suchen",svc.getCharacteristic(RX));
-  await step("5 Anmelden",exchange("auth app",log),30000);   // beim ersten Mal erscheint hier der Pairing-Dialog
+  await step("5 Anmelden",exchange("auth app",t=>log(t,true)),30000);   // beim ersten Mal erscheint hier der Pairing-Dialog
 }
-$("connect").onclick=async()=>{
-  if(busy){log("Verbindungsaufbau laeuft schon.");return;}
-  if(!navigator.bluetooth){log("Dieser Browser kann kein Web Bluetooth (Chrome/Edge verwenden).");return;}
-  busy=true;
+async function establish(delays){
+  const mine=++run;busy=true;
   try{
-    hangUp();
-    log("Geraeteauswahl offen ...");
+    for(let n=0;n<delays.length;n++){
+      await sleep(delays[n]);
+      if(mine!==run)return;
+      show("wait","Verbinde mit "+current.name+" (Versuch "+(n+1)+" von "+delays.length+")");
+      try{
+        await open(current);
+        if(mine!==run){hangUp();return;}
+        ready=true;show("ok","Verbunden.");syncTime();send("cfg");send("pal");return;
+      }catch(e){if(mine!==run)return;log("Versuch gescheitert: "+e.name+": "+e.message);hangUp();}
+    }
+    wanted=false;show("","Keine Verbindung. „Verbinden“ tippen, notfalls vorher BOOT.");
+  }finally{if(mine===run)busy=false;}
+}
+function onLost(){
+  if(busy||!ready)return;                  // selbst getrennt oder die Verbindungsschleife kuemmert sich
+  reset();closePick(false);
+  if(wanted&&!released){show("wait","Verbindung verloren.");establish([1000,2000,3000,5000,8000,13000,20000]);}
+  else show("",released?"Im Hintergrund freigegeben.":"Getrennt.");
+}
+function stop(text){run++;busy=false;wanted=false;released=false;hangUp();show("",text);}
+$("connect").onclick=async()=>{
+  if(ready||busy){stop("Getrennt.");return;}
+  if(!navigator.bluetooth){log("Dieser Browser kann kein Web Bluetooth (Chrome/Edge verwenden).");return;}
+  try{
+    log("Geräteauswahl offen ...");
     const dev=await navigator.bluetooth.requestDevice({filters:[{services:[SVC]}]});
     if(current)current.removeEventListener("gattserverdisconnected",onLost);
     current=dev;dev.addEventListener("gattserverdisconnected",onLost);
-    for(let n=1;;n++){
-      log("Versuch "+n+" von 3: "+dev.name);
-      try{await open(dev);break;}
-      catch(e){log("Versuch "+n+" gescheitert: "+e.name+": "+e.message);hangUp();if(n===3)throw e;await sleep(2000);}
-    }
-    log("Verbunden.");syncTime();send("cfg");
-  }catch(e){log("Fehler: "+e.message);hangUp();}
-  finally{busy=false;}
+    wanted=true;released=false;await establish([0,2000,2000]);
+  }catch(e){log("Fehler: "+e.message);}
 };
-const showWhite=()=>$("whiterow").hidden=$("type").value!=="sk6812w";   // nur bei Ketten mit Weiss-Chip
+document.addEventListener("visibilitychange",()=>{
+  clearTimeout(hideTimer);
+  if(document.hidden){                       // nach 30 s im Hintergrund loslassen, damit ein anderes Handy drankommt
+    if(ready)hideTimer=setTimeout(()=>{released=true;closePick(false);hangUp();show("","Im Hintergrund freigegeben.");},30000);
+  }else if(released&&current){released=false;wanted=true;establish([0,2000,3000,5000]);}
+});
+addEventListener("pagehide",()=>{run++;wanted=false;hangUp();});     // beim Neuladen/Schliessen ausdruecklich trennen
+
+// ---------- wischsichere Regler ----------
+const sliders={};
+for(const input of all("input[type=range]")){
+  const box=document.createElement("div");box.className="sl";
+  box.innerHTML='<div class="name"><span></span><b></b></div><div class="line"><button>−</button><div class="track"><div class="rail"></div><div class="fill"></div><div class="knob"></div></div><button>+</button></div>';
+  input.parentNode.insertBefore(box,input);box.appendChild(input);input.hidden=true;input.style.display="none";
+  box.querySelector("span").textContent=input.dataset.name;
+  const max=+input.max, scale=+(input.dataset.scale||1), lo=()=>+input.min, track=box.querySelector(".track"), knob=box.querySelector(".knob");
+  const draw=()=>{const f=(input.value-lo())/(max-lo())*100;knob.style.left=f+"%";box.querySelector(".fill").style.width=f+"%";box.querySelector("b").textContent=scale>1?(input.value/scale).toFixed(1).replace(".",","):input.value;};
+  const set=v=>{v=Math.round(Math.min(max,Math.max(lo(),v)));if(v!=input.value){input.value=v;draw();input.oninput&&input.oninput({target:input});}};
+  let start=null;
+  track.addEventListener("pointerdown",e=>{const k=knob.getBoundingClientRect();
+    if(Math.abs(e.clientX-(k.left+k.width/2))>34)return;             // nur am Griff anfassen, Antippen springt nicht
+    start={x:e.clientX,y:e.clientY,v:+input.value,on:false};try{track.setPointerCapture(e.pointerId);}catch{}});
+  track.addEventListener("pointermove",e=>{if(!start)return;const dx=e.clientX-start.x,dy=e.clientY-start.y;
+    if(!start.on){if(Math.abs(dx)<6||Math.abs(dx)<Math.abs(dy))return;start.on=true;box.classList.add("drag");}
+    set(start.v+dx/track.clientWidth*(max-lo()));});
+  for(const end of["pointerup","pointercancel"])track.addEventListener(end,()=>{start=null;box.classList.remove("drag");});
+  box.querySelectorAll("button").forEach((b,i)=>b.onclick=()=>set(+input.value+(i?1:-1)));
+  sliders[input.id]=draw;draw();
+}
+
+// ---------- Farbmenue: Farbton-Ring, innen Saettigung (links) und Helligkeit (rechts) ----------
+function hsv2hex(h,s,v){const f=n=>{const k=(n+h/60)%6;return Math.round(255*(v-v*s*Math.max(0,Math.min(k,4-k,1)))).toString(16).padStart(2,"0");};return "#"+f(5)+f(3)+f(1);}
+function hex2hsv(x){const[r,g,b]=[1,3,5].map(i=>parseInt(x.substr(i,2),16)/255),v=Math.max(r,g,b),d=v-Math.min(r,g,b);
+  let h=!d?0:v===r?(g-b)/d%6:v===g?(b-r)/d+2:(r-g)/d+4;return[(h*60+360)%360,v?d/v:0,v];}
+let target=null, hsv=[0,0,0], before=null;
+const cmdFor=(id,hex)=>"c "+id.slice(1)+" "+hex.slice(1);
+function paintSwatches(){for(const b of all("[data-pick]"))b.querySelector("i").style.background=$(b.dataset.pick).value;}
+function paintPick(){
+  const[h,s,v]=hsv,hex=hsv2hex(h,s,v),a=h*Math.PI/180;
+  $("preview").style.background=hex;if(document.activeElement!==$("preview"))$("preview").value=hex.toUpperCase();
+  $("preview").style.color=v*(1-s*.4)>.6?"#000":"#fff";
+  if(!$("qr").hidden)$("qr").innerHTML=qrSvg(hex.toUpperCase());
+  $("hmark").style.left=50+43*Math.sin(a)+"%";$("hmark").style.top=50-43*Math.cos(a)+"%";$("hmark").style.background=hsv2hex(h,1,1);
+  $("sat").style.background="linear-gradient("+hsv2hex(h,1,Math.max(v,.35))+","+hsv2hex(h,0,Math.max(v,.35))+")";
+  $("val").style.background="linear-gradient("+hsv2hex(h,s,1)+",#000)";
+  $("sat").firstElementChild.style.top=3+(1-s)*94+"%";$("val").firstElementChild.style.top=3+(1-v)*94+"%";
+  $("stext").textContent="Sättigung "+Math.round(s*100)+" %";$("vtext").textContent="Helligkeit "+Math.round(v*100)+" %";
+}
+function changed(){const hex=hsv2hex(...hsv);$(target).value=hex;
+paintPick();paintSwatches();live(cmdFor(target,hex));}
+function openPick(id,title){
+  target=id;before={hex:$(id).value};hsv=hex2hsv($(id).value);
+  $("picktitle").textContent=title;$("qr").hidden=true;$("pick").hidden=false;paintPick();paintPal();
+  history.pushState({pick:1},"");              // Zurueck-Taste schliesst nur das Menue
+  if(ready)send("edit 1");
+}
+function closePick(fromBack){
+  if(!target)return;
+  const hex=$(target).value,id=target;target=null;$("pick").hidden=true;
+  if(!fromBack&&history.state&&history.state.pick)history.back();
+  if(hex!==before.hex)remember(hex);
+  if(ready){if(hex!==before.hex)send(cmdFor(id,hex));send("edit 0");send("cfg");}    // "edit 0" speichert
+}
+addEventListener("popstate",()=>closePick(true));
+$("done").onclick=()=>closePick(false);
+$("pick").addEventListener("click",e=>{if(e.target===$("pick")&&downOutside)closePick(false);});
+let downOutside=false;
+$("pick").addEventListener("pointerdown",e=>downOutside=e.target===$("pick"));
+$("undo").onclick=()=>{$(target).value=before.hex;hsv=hex2hsv(before.hex);paintPick();paintSwatches();
+  if(ready)send(cmdFor(target,before.hex));};
+// Favoriten liegen auf der Kette, der Verlauf der uebernommenen Farben nur auf diesem Geraet
+let favs=Array(7).fill("-"), hists=[];
+try{hists=JSON.parse(localStorage.getItem("farbverlauf")||"[]");}catch{}
+const remember=hex=>{const h=hex.slice(1);hists=[h,...hists.filter(x=>x!==h)].slice(0,7);try{localStorage.setItem("farbverlauf",JSON.stringify(hists));}catch{}};
+function use(h){hsv=hex2hsv("#"+h);changed();}
+function paintPal(){
+  [...$("favs").children].forEach((b,i)=>{const e=favs[i]==="-";b.classList.toggle("empty",e);b.style.background=e?"":"#"+favs[i];b.title=e?"frei":"#"+favs[i];});
+  [...$("hists").children].forEach((b,i)=>{const e=!hists[i];b.classList.toggle("empty",e);b.style.background=e?"":"#"+hists[i];b.title=e?"":"#"+hists[i];});
+}
+function keep(i){const h=hsv2hex(...hsv).slice(1);favs[i]=h;paintPal();if(ready)send("fav "+i+" "+h);log("Favorit "+(i+1)+" gespeichert: #"+h.toUpperCase());}
+for(let i=0;i<7;i++){
+  const f=document.createElement("button");let timer=0,held=false;
+  const hold=()=>{if(held)return;held=true;clearTimeout(timer);keep(i);};
+  f.addEventListener("pointerdown",e=>{held=false;if(e.button===0)timer=setTimeout(hold,600);});
+  for(const n of["pointerup","pointerleave","pointercancel"])f.addEventListener(n,()=>clearTimeout(timer));
+  f.addEventListener("contextmenu",e=>{e.preventDefault();hold();});
+  f.onclick=()=>{if(held){held=false;return;}if(favs[i]!=="-")use(favs[i]);};
+  $("favs").appendChild(f);
+  const h=document.createElement("button");h.onclick=()=>{if(hists[i])use(hists[i]);};$("hists").appendChild(h);
+}
+// Farbcode von Hand: mit oder ohne #, auch eingefuegt
+const parseHex=t=>{const m=t.trim().match(/^#?([0-9a-f]{6})$/i);return m?"#"+m[1].toLowerCase():null;};
+$("preview").onfocus=()=>setTimeout(()=>$("preview").select(),0);          // alles markiert: kopieren oder ueberschreiben
+$("preview").oninput=()=>{const h=parseHex($("preview").value);if(h){hsv=hex2hsv(h);changed();}};
+$("preview").onkeydown=e=>{if(e.key==="Enter")$("preview").blur();};
+$("preview").onblur=()=>{if(!target)return;if(!parseHex($("preview").value))log("Farbcode nicht erkannt, erwartet z. B. #FF8800 oder ff8800");paintPick();};
+$("qrbtn").onclick=()=>{$("qr").hidden=!$("qr").hidden;paintPick();};
+$("qr").onclick=()=>{$("qr").hidden=true;};
+// Kleinster QR-Code (Version 1, Fehlerstufe L, Maske 0), reicht fuer bis zu 17 Zeichen
+function qrSvg(text){
+  const bits=[],put=(v,n)=>{for(let i=n-1;i>=0;i--)bits.push(v>>i&1);};
+  put(4,4);put(text.length,8);for(const ch of text)put(ch.charCodeAt(0),8);put(0,4);while(bits.length%8)bits.push(0);
+  for(let i=0;bits.length<152;i++)put(i%2?17:236,8);
+  const data=[];for(let i=0;i<152;i+=8)data.push(parseInt(bits.slice(i,i+8).join(""),2));
+  const mul=(a,b)=>{let r=0;for(;b;b>>=1){if(b&1)r^=a;a<<=1;if(a&256)a^=285;}return r;};
+  let gen=[1],root=1;for(let i=0;i<7;i++){const g=[...gen,0];gen.forEach((c,j)=>g[j+1]^=mul(c,root));gen=g;root=mul(root,2);}
+  const rem=Array(7).fill(0);for(const d of data){const f=d^rem.shift();rem.push(0);for(let j=0;j<7;j++)rem[j]^=mul(gen[j+1],f);}
+  const words=[...data,...rem],N=21,m=Array.from({length:N},()=>Array(N).fill(null));
+  const set=(x,y,v)=>{if(x>=0&&y>=0&&x<N&&y<N)m[y][x]=v?1:0;};
+  for(const[cx,cy]of[[3,3],[17,3],[3,17]])for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){const d=Math.max(Math.abs(dx),Math.abs(dy));set(cx+dx,cy+dy,d!==2&&d!==4);}
+  for(let i=8;i<13;i++){set(6,i,i%2===0);set(i,6,i%2===0);}
+  const fmt=0x77c4,bit=i=>fmt>>i&1;
+  for(let i=0;i<6;i++)set(8,i,bit(i));set(8,7,bit(6));set(8,8,bit(7));set(7,8,bit(8));for(let i=9;i<15;i++)set(14-i,8,bit(i));
+  for(let i=0;i<8;i++)set(N-1-i,8,bit(i));for(let i=8;i<15;i++)set(8,N-15+i,bit(i));set(8,N-8,1);
+  let k=0;for(let right=N-1;right>=1;right-=2){if(right===6)right=5;for(let v=0;v<N;v++)for(let j=0;j<2;j++){const x=right-j,y=((right+1)&2)===0?N-1-v:v;
+    if(m[y][x]!==null)continue;const b=k<208?words[k>>3]>>(7-(k&7))&1:0;k++;m[y][x]=b^((x+y)%2===0?1:0);}}
+  let d="";m.forEach((row,y)=>row.forEach((v,x)=>{if(v)d+="M"+(x+4)+" "+(y+4)+"h1v1h-1z";}));
+  return '<svg viewBox="0 0 29 29" shape-rendering="crispEdges"><rect width="29" height="29" fill="#fff"/><path fill="#000" d="'+d+'"/></svg>';
+}
+function drag(el,start,move){
+  el.addEventListener("pointerdown",e=>{e.preventDefault();try{el.setPointerCapture(e.pointerId);}catch{}const s=start(e);
+    const m=ev=>move(ev,s),end=()=>{el.removeEventListener("pointermove",m);el.removeEventListener("pointerup",end);el.removeEventListener("pointercancel",end);};
+    el.addEventListener("pointermove",m);el.addEventListener("pointerup",end);el.addEventListener("pointercancel",end);m(e);});
+}
+const turn=e=>{const r=$("ring").getBoundingClientRect();hsv[0]=(Math.atan2(e.clientX-r.left-r.width/2,r.top+r.height/2-e.clientY)*180/Math.PI+360)%360;if(hsv[1]<.05)hsv[1]=1;if(hsv[2]<.05)hsv[2]=1;changed();};
+drag($("ring"),e=>{const r=$("ring").getBoundingClientRect();return Math.hypot(e.clientX-r.left-r.width/2,e.clientY-r.top-r.height/2)>r.width*.34;},(e,onRing)=>{if(onRing)turn(e);});
+for(const[id,i]of[["sat",1],["val",2]])drag($(id),e=>({y:e.clientY,v:hsv[i]}),(e,s)=>{   // relativ: Antippen springt nicht
+  const v=Math.min(1,Math.max(0,s.v+(s.y-e.clientY)/$(id).clientHeight));if(v!==hsv[i]){hsv[i]=v;changed();}});
+for(const b of all("[data-pick]"))b.onclick=()=>openPick(b.dataset.pick,b.textContent.trim());
+
+// ---------- Werte vom Board ----------
 const KEYS=["k_swing","k_share","k_depth","k_gust","k_soft"];
-const mark=c=>{$("candlebox").hidden=c!=="mode candle";for(const b of document.querySelectorAll("[data-c]"))if(b.dataset.c.startsWith("mode ")||b.dataset.c==="off")b.classList.toggle("act",b.dataset.c===c);};
+const showWhite=()=>$("whiterow").hidden=$("type").value!=="sk6812w";   // nur bei Ketten mit Weiss-Chip
+let modeName="", loaded=false, isOn=true;
+function paintNow(){
+  if(!loaded)return;
+  const label=(all('[data-c="mode '+modeName+'"]')[0]||{}).textContent||modeName;
+  const chip=(t,id)=>'<span><i style="background:'+$(id).value+'"></i>'+t+" "+$(id).value.toUpperCase()+"</span> ";
+  const val=(t,v)=>"<span>"+t+" "+v+"</span> ";
+  let h="<b>"+label+(isOn?"":" – AUS")+"</b> ",n=COLORS[modeName]||0;
+  for(let i=0;i<n;i++)h+=chip(i===0?(modeName==="candle"?"Flamme":"Farbe"):modeName==="candle"?"Glimm":modeName==="twinkle"||modeName==="glitter"?"Funken":"F"+(i+1),"c"+i);
+  h+=val("Hell",$("bright").value)+val("Tempo",$("speed").value);
+  if(modeName in PERMIN)h+=val("Perioden",($("per").value/10).toFixed(1).replace(".",","));
+  if(modeName==="candle")h+=val("Schwung",$("k_swing").value)+val("Anteil",$("k_share").value)+val("Tiefe",$("k_depth").value)+val("Zug",$("k_gust").value)+val("Trägheit",$("k_soft").value);
+  if($("type").value==="sk6812w")h+=val("Weiß",$("white").value);
+  h+=val("LEDs",$("count").value)+val("Limit",$("maxma").value+" mA");
+  if($("timer").checked)h+=val("Uhr","an");
+  if($("now").dataset.h!==h){$("now").dataset.h=h;$("now").innerHTML=h;}
+}
+setInterval(()=>{paintNow();document.documentElement.style.setProperty("--top",$("top").offsetHeight+"px");},200);
+const PERMIN={rainbow:1,chase:1,comet:1,fade:0,colors:0,xmas:0};
+const COLORS={solid:1,chase:1,twinkle:2,fade:1,glitter:2,comet:1,candle:2,xmas:4,rainbow:0,colors:0};
+function layout(name){                     // oben Farben und Regler, die zum Modus passen
+  $("maincolor").hidden=COLORS[name]===0;
+  $("maincolor").querySelector("span").textContent=name==="candle"?"Flammenfarbe":name==="xmas"?"Farbe 1":"Farbe";
+  const n=COLORS[name]||0,sparks=name==="twinkle"||name==="glitter";
+  $("candlerows").hidden=name!=="candle";$("morecolors").hidden=n<2;
+  all("#morecolors [data-pick]").forEach((b,i)=>{b.hidden=i+1>=n;b.querySelector("span").textContent=name==="candle"?"Glimmfarbe":sparks?"Funkenfarbe":"Farbe "+(i+2);});
+  modeName=name;
+  $("perrow").hidden=!(name in PERMIN);if(name in PERMIN){$("per").min=PERMIN[name];sliders.per();}
+}
+function mark(c){
+  if(c.startsWith("mode "))layout(c.slice(5));
+  isOn=c!=="off";
+  for(const b of all("[data-c]"))if(b.dataset.c.startsWith("mode ")||b.dataset.c==="off")b.classList.toggle("act",b.dataset.c===c);
+}
 function receive(line){
   const f=line.split(" ");
-  if(f[0]!=="cfg"){log(line);return;}
+  if(f[0]==="log"){log("Board-Protokoll:"+NL+line.slice(4).split(";").filter(Boolean).join(NL));log("Board-Protokoll steht unter Diagnose.");return;}
+  if(f[0]==="pal"){favs=f[1].split(",");paintPal();return;}
+  if(f[0]!=="cfg"){log(line,line==="ok"||line==="verbunden");return;}
   ["type","order","bright","speed","count","white","maxma"].forEach((id,i)=>$(id).value=f[i+1]);
   KEYS.forEach((id,i)=>{if(f[11+i]!==undefined)$(id).value=f[11+i];});
-  ["k_c1","k_c2"].forEach((id,i)=>{if(f[16+i])$(id).value="#"+f[16+i];});
+  if(f[26]&&f[26]!=="-")f[26].split(",").forEach((h,i)=>{if(target!=="c"+i)$("c"+i).value="#"+h;});
   if(f[21]!==undefined){$("timer").checked=f[18]==="1";
     for(const[id,v]of[["t1",f[19]],["t2",f[20]]]){$(id+"a").value=v.slice(0,2)+":"+v.slice(2,4);$(id+"b").value=v.slice(5,7)+":"+v.slice(7,9);}
     $("clock").textContent="Uhr der Kette: "+f[21]+". Nach Stromausfall ist die Zeitschaltuhr aus.";}
   if(f[22]!==undefined)$("ledma").value=f[22];
-  $("color").value="#"+f[8];showWhite();mark(f[10]==="1"?"mode "+f[9]:"off");log("Einstellungen vom Board geladen.");
+  if(f[23]!==undefined)$("glatt").checked=f[23]==="1";
+  if(f[25]!==undefined&&+f[25]>=0)$("bonds").textContent="Gekoppelte Geräte auf der Kette: "+f[25]+" von 8";
+  for(const k in sliders)sliders[k]();
+  if(f[27]!==undefined&&+f[27]>=0)$("per").value=f[27];
+  paintSwatches();showWhite();loaded=true;layout(f[9]);mark(f[10]==="1"?"mode "+f[9]:"off");log("Einstellungen geladen.");
 }
-for(const id of["k_c1","k_c2"])$(id).oninput=e=>send(id+" "+e.target.value.slice(1));
+
+// ---------- Bedienung ----------
 const syncTime=()=>send("time "+(Math.floor(Date.now()/1000)-new Date().getTimezoneOffset()*60));   // Ortszeit des Handys
 $("timer").onchange=e=>{syncTime();send("timer "+(e.target.checked?1:0));send("cfg");};
 for(const id of["t1","t2"])for(const end of["a","b"])$(id+end).onchange=()=>{const a=$(id+"a").value,b=$(id+"b").value;if(a&&b){syncTime();send(id+" "+a.replace(":","")+"-"+b.replace(":",""));send("cfg");}};
-$("color").oninput=e=>send("color "+e.target.value.slice(1));
-for(const b of document.querySelectorAll("[data-k]"))b.onclick=()=>b.dataset.k.split(",").forEach((v,i)=>{$(KEYS[i]).value=v;send(KEYS[i]+" "+v);});
-for(const id of["bright","white","speed",...KEYS])$(id).oninput=e=>send(id+" "+e.target.value);
+for(const id of["bright","white","speed","per",...KEYS])$(id).oninput=e=>live(id+" "+e.target.value);
 $("type").onchange=e=>{$("order").value=e.target.selectedOptions[0].dataset.o;showWhite();send("type "+e.target.value);};   // Board setzt dieselbe Reihenfolge
 for(const id of["count","maxma","ledma","order"])$(id).onchange=e=>send(id+" "+e.target.value);
-for(const b of document.querySelectorAll("[data-c]"))b.onclick=()=>{const c=b.dataset.c;send(c);
-  if(c.startsWith("mode ")||c==="off")mark(c);else if(c==="on")send("cfg");};
-log("Seite bereit (v13).");
+$("glatt").onchange=e=>send("glatt "+(e.target.checked?1:0));
+for(const b of all("[data-c]"))b.onclick=()=>{const c=b.dataset.c,y=b.getBoundingClientRect().top;send(c);
+  if(c.startsWith("mode ")||c==="off"){mark(c);scrollBy(0,b.getBoundingClientRect().top-y);}else if(c==="on"){isOn=true;send("cfg");}};
+paintSwatches();
+log("Seite bereit (v14).",true);
 </script>
 </html>
